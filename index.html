@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Duration Visualizer</title>
+    <style>
+        :root {
+            --bg: #121212;
+            --card: #1e1e1e;
+            --text: #e0e0e0;
+            --primary: #00f2ff; /* Neon cyan for a techy feel */
+            --past: #1a3a3a;
+            --future: #2a2a2a;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+            border: 1px solid #333;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0 20px 0;
+            border-radius: 8px;
+            border: 1px solid #444;
+            background: #121212;
+            color: white;
+            box-sizing: border-box;
+        }
+        button {
+            background: var(--primary);
+            color: #000;
+            border: none;
+            padding: 14px 24px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            transition: transform 0.2s;
+        }
+        button:active { transform: scale(0.98); }
+
+        /* Grid Logic */
+        .matrix-grid {
+            display: grid;
+            gap: 4px;
+            margin: 25px auto;
+            justify-content: center; /* Keeps the rectangle centered */
+            padding: 15px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .hour-sq {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            background: var(--future);
+            transition: background 0.3s;
+        }
+        .hour-sq.past { background: var(--past); }
+        .hour-sq.current { 
+            background: var(--primary); 
+            box-shadow: 0 0 10px var(--primary);
+            animation: pulse 1.5s infinite ease-in-out;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.1); }
+        }
+
+        .hidden { display: none; }
+        .stat { margin: 8px 0; font-size: 0.9rem; font-family: monospace; color: #888; }
+        #percentage { font-size: 3rem; font-weight: 800; margin-bottom: 0; color: var(--primary); }
+        .back-btn { margin-top: 20px; background: transparent; color: #666; border: 1px solid #444; width: auto; padding: 8px 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="setup-view">
+        <h2 style="margin-top:0">Duration Tracker</h2>
+        <div style="text-align:left">
+            <label>Start</label>
+            <input type="datetime-local" id="start-input">
+            <label>End</label>
+            <input type="datetime-local" id="end-input">
+        </div>
+        <button onclick="generateLink()">Create Visualization</button>
+    </div>
+
+    <div id="progress-view" class="hidden">
+        <div id="percentage">0%</div>
+        
+        <div id="hour-matrix" class="matrix-grid"></div>
+
+        <div class="stat" id="passed-text">--</div>
+        <div class="stat" id="left-text">--</div>
+        <button class="back-btn" onclick="window.location.href=window.location.pathname">New Tracker</button>
+    </div>
+</div>
+
+<script>
+    const params = new URLSearchParams(window.location.search);
+    const startParam = params.get('start');
+    const endParam = params.get('end');
+
+    if (startParam && endParam) {
+        initProgress(new Date(startParam), new Date(endParam));
+    }
+
+    function generateLink() {
+        const start = document.getElementById('start-input').value;
+        const end = document.getElementById('end-input').value;
+        if (!start || !end) return alert("Please set both dates!");
+        
+        const url = new URL(window.location);
+        url.searchParams.set('start', start);
+        url.searchParams.set('end', end);
+        window.location.href = url.href;
+    }
+
+    function initProgress(startDate, endDate) {
+        document.getElementById('setup-view').classList.add('hidden');
+        document.getElementById('progress-view').classList.remove('hidden');
+
+        const matrixContainer = document.getElementById('hour-matrix');
+        const totalHours = Math.ceil((endDate - startDate) / (1000 * 60 * 60));
+        
+        // Calculate "Square-ish" columns
+        // We find the square root, round it, and cap it for layout sanity
+        let cols = Math.ceil(Math.sqrt(totalHours));
+        cols = Math.min(cols, 30); // Don't go wider than 30 squares on desktop
+        
+        matrixContainer.style.gridTemplateColumns = `repeat(${cols}, 12px)`;
+
+        // Create the squares
+        matrixContainer.innerHTML = '';
+        const fragments = document.createDocumentFragment();
+        for (let i = 0; i < totalHours; i++) {
+            const sq = document.createElement('div');
+            sq.classList.add('hour-sq');
+            sq.id = `hour-${i}`;
+            fragments.appendChild(sq);
+        }
+        matrixContainer.appendChild(fragments);
+
+        function update() {
+            const now = new Date();
+            const totalMs = endDate - startDate;
+            const elapsedMs = now - startDate;
+            
+            let percent = (elapsedMs / totalMs) * 100;
+            percent = Math.max(0, Math.min(100, percent));
+
+            document.getElementById('percentage').innerText = percent.toFixed(2) + "%";
+            document.getElementById('passed-text').innerText = "PASSED: " + formatDuration(elapsedMs);
+            document.getElementById('left-text').innerText = "REMAIN: " + formatDuration(endDate - now);
+
+            const currentHourIndex = Math.floor(elapsedMs / (1000 * 60 * 60));
+            
+            // Loop through squares and update state
+            for (let i = 0; i < totalHours; i++) {
+                const sq = document.getElementById(`hour-${i}`);
+                if (!sq) continue;
+                
+                if (i < currentHourIndex) {
+                    if (!sq.classList.contains('past')) sq.className = 'hour-sq past';
+                } else if (i === currentHourIndex) {
+                    if (!sq.classList.contains('current')) sq.className = 'hour-sq current';
+                } else {
+                    if (sq.className !== 'hour-sq') sq.className = 'hour-sq';
+                }
+            }
+
+            if (percent < 100) setTimeout(update, 1000);
+        }
+
+        function formatDuration(ms) {
+            if (ms < 0) return "00:00:00:00";
+            const sec = Math.floor((ms / 1000) % 60);
+            const min = Math.floor((ms / (1000 * 60)) % 60);
+            const hrs = Math.floor((ms / (1000 * 60 * 60)) % 24);
+            const days = Math.floor(ms / (1000 * 60 * 60 * 24));
+            
+            return `${days}d ${hrs.toString().padStart(2,'0')}h ${min.toString().padStart(2,'0')}m ${sec.toString().padStart(2,'0')}s`;
+        }
+
+        update();
+    }
+</script>
+
+</body>
+</html>
